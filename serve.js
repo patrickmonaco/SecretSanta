@@ -33,6 +33,8 @@ http.createServer(async (req, res) => {
         }
     }
 
+    if (req.url === '/ovh-proxy-ping') { res.writeHead(200); return res.end('ok'); }
+
     if (req.url === '/' || req.url === '/index.html') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);

@@ -91,8 +91,13 @@ for (let i = 0; i < 15; i++) {
     listContainer.appendChild(row);
 }
 
-// Proxy coché par défaut si la page est servie par serve.js (http://localhost)
-document.getElementById('useProxy').checked = location.protocol.startsWith('http');
+// Proxy coché seulement si la page est réellement servie par serve.js
+document.getElementById('useProxy').checked = false;
+if (location.protocol.startsWith('http')) {
+    fetch('/ovh-proxy-ping').then(r => r.ok ? r.text() : '').then(t => {
+        if (t === 'ok') document.getElementById('useProxy').checked = true;
+    }).catch(() => {});
+}
 
 // Normalise un numéro français vers le format international attendu par OVH
 function normalizePhone(raw) {
