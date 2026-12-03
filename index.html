@@ -19,7 +19,11 @@
         .orange-btn:hover { background-color: #e65100; }
         .participant-row { display: flex; gap: 10px; margin-bottom: 10px; }
         .participant-row input { flex: 1; margin-bottom: 0; }
-        .exclusion-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding: 5px 0; border-bottom: 1px dashed #eee; }
+        .mutual-opt { display: block; font-size: 14px; font-weight: bold; margin-bottom: 12px; padding: 8px; background: #fff3e0; border-radius: 6px; }
+        .excl-block { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #eee; }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .chip { font-size: 13px; padding: 3px 8px; border: 1px solid #ccc; border-radius: 14px; background: #fff; cursor: pointer; user-select: none; }
+        .chip:has(input:checked) { background: #ffebee; border-color: #d32f2f; color: #b71c1c; }
         select { padding: 6px; border-radius: 4px; border: 1px solid #ccc; width: 50%; }
         .opts { display: flex; gap: 10px; align-items: center; font-size: 13px; margin-bottom: 10px; flex-wrap: wrap; }
         .opts select { width: auto; }
@@ -27,6 +31,19 @@
         #logs { font-family: monospace; background: #000; color: #00ff00; padding: 15px; border-radius: 6px; max-height: 250px; overflow-y: auto; display: none; font-size: 12px; white-space: pre-wrap; }
         .err { color: #ff5252; }
         .warn { color: #ffd740; }
+        .gray-btn { background-color: #546e7a; }
+        .gray-btn:hover { background-color: #37474f; }
+        dialog#testDialog { border: none; border-radius: 12px; padding: 0; max-width: 560px; width: 92%; box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+        dialog#testDialog::backdrop { background: rgba(0,0,0,0.5); }
+        .dlg-head { background: #d32f2f; color: #fff; padding: 14px 18px; font-weight: bold; font-size: 18px; }
+        .dlg-body { padding: 14px 18px; max-height: 65vh; overflow-y: auto; }
+        .dlg-body table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .dlg-body td { padding: 6px 4px; border-bottom: 1px solid #eee; }
+        .dlg-body td.arrow { text-align: center; color: #d32f2f; width: 30px; }
+        .dlg-body details { margin-top: 12px; font-size: 13px; }
+        .dlg-body .sms { background: #f5f5f5; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+        .dlg-body .len { color: #888; font-size: 11px; }
+        .dlg-foot { padding: 0 18px 16px; }
     </style>
 </head>
 <body>
@@ -63,19 +80,67 @@
     </div>
 
     <!-- ÉTAPE 3 : EXCLUSIONS ET ENVOI -->
+    <!-- TEXTE DU SMS -->
+    <div class="section">
+        <h2>Texte du SMS</h2>
+        <p class="hint" style="margin-top:0;">Variables : <code>{prenom}</code> = la personne qui reçoit le SMS, <code>{destinataire}</code> = la personne à qui elle offre (obligatoire).</p>
+        <textarea id="smsTemplate" rows="4">Secret Santa : Bonjour {prenom}, le tirage a été effectué ! Tu offres un cadeau à : {destinataire}. Budget max : 15 euros. Réponds OUI pour confirmer.</textarea>
+        <div class="hint" id="smsCounter" style="margin-top:-4px;"></div>
+        <button class="gray-btn" id="smsResetBtn" style="font-size:13px; padding:8px;">Rétablir le texte par défaut</button>
+    </div>
+
     <div class="section" id="exclusionsSection" style="display:none;">
         <h2>3. Exclusions & Tirage</h2>
         <div id="exclusionsContainer"></div>
+        <div style="margin-top:15px; font-weight:bold;">Mode de tirage</div>
+        <div class="opts" style="margin-top:6px;">
+            <label><input type="radio" name="drawMode" value="random" checked> Tirage 100 % aléatoire</label>
+            <label><input type="radio" name="drawMode" value="code"> Tirage avec un code secret</label>
+        </div>
+        <p class="hint" id="randomHint" style="margin-top:0;">Personne ne peut reproduire ni recalculer le tirage. En cas d'échec d'envoi, ne fermez pas la page avant d'avoir renvoyé.</p>
+        <div id="codeBlock" style="display:none;">
+            <label for="drawCode" style="display:block; font-weight:bold;">Code secret (4 à 12 chiffres, 8 ou plus conseillé)</label>
+            <p class="hint" style="margin-top:2px;">Même code + mêmes participants + mêmes exclusions = même tirage. Avec un code court, un participant connaissant la liste pourrait tester toutes les combinaisons.</p>
+            <input type="password" id="drawCode" inputmode="numeric" maxlength="12" placeholder="••••••••" autocomplete="off" style="font-size:20px; letter-spacing:6px; text-align:center;">
+        </div>
+        <button class="gray-btn" id="dryRunBtn">🧪 Test à blanc (aucun SMS envoyé, résultat affiché)</button>
         <button id="sendSmsBtn">Lancer le tirage et envoyer les SMS</button>
         <button class="orange-btn" id="retryBtn" style="display:none;">Renvoyer aux participants en échec</button>
     </div>
 
+    <!-- ÉTAPE 4 : CONFIRMATIONS -->
+    <div class="section">
+        <h2>4. Confirmations (réponses OUI / NON)</h2>
+        <p class="hint" style="margin-top:0;">
+            Les participants répondent au SMS (ex. « OUI »). Possible uniquement si le champ « Expéditeur » est vide (numéro court OVH, France uniquement).
+            Le contenu des réponses autres que OUI / NON n'est pas affiché, pour ne rien dévoiler du tirage.
+        </p>
+        <label class="hint" style="display:block; margin:0 0 6px;">Réponses reçues depuis :
+            <input type="datetime-local" id="confirmSince" style="padding:4px;">
+        </label>
+        <button class="blue-btn" id="checkConfirmBtn">Vérifier les confirmations</button>
+        <div id="confirmResult" style="margin-top:12px;"></div>
+    </div>
+
     <div id="logs"></div>
 
-    <p class="hint" style="margin-top:20px; text-align:center;">
-        💾 Les informations saisies sont enregistrées dans ce navigateur (le résultat du tirage, lui, n'est jamais enregistré).
-    </p>
-    <button class="orange-btn" id="clearStoreBtn" style="background-color:#757575;">Effacer les données mémorisées</button>
+    <dialog id="testDialog">
+        <div class="dlg-head">🧪 Test à blanc — aucun SMS envoyé</div>
+        <div class="dlg-body" id="testDialogBody"></div>
+        <div class="dlg-foot"><button class="blue-btn" id="testDialogClose">Fermer</button></div>
+    </dialog>
+
+    <div class="section" style="margin-top:25px;">
+        <h2>Configuration</h2>
+        <p class="hint" style="margin-top:0;">
+            💾 Les informations saisies sont enregistrées dans ce navigateur (le résultat du tirage et le code secret ne le sont jamais).<br>
+            Pour confier le tirage à un tiers : exportez la configuration, envoyez-lui le fichier, il l'importe sur son appareil et lance le tirage.
+        </p>
+        <button class="blue-btn" id="exportBtn">Exporter la configuration (fichier)</button>
+        <button class="blue-btn" id="importBtn">Importer une configuration</button>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none;">
+        <button id="clearStoreBtn" style="background-color:#757575;">Effacer les données mémorisées</button>
+    </div>
 </div>
 
 <script>
@@ -100,11 +165,26 @@ for (let i = 0; i < 15; i++) {
 // Mémorisation dans le navigateur (localStorage)
 // ------------------------------------------------------------------
 const STORE_KEY = 'secretSanta.v1';
-const FIELD_IDS = ['ovhHost', 'ovhAccount', 'ovhAK', 'ovhAS', 'ovhCK', 'smsSender'];
-let savedExclusions = {}; // { "Prénom donneur": "Prénom interdit" }
+const FIELD_IDS = ['ovhHost', 'ovhAccount', 'ovhAK', 'ovhAS', 'ovhCK', 'smsSender', 'smsTemplate'];
+let savedExclusions = {}; // { "Prénom donneur": ["Prénom interdit", ...] }
+let mutualExclusions = true;
 
-function saveState() {
-    const state = { fields: {}, participants: [], exclusions: savedExclusions };
+function isExcluded(giverName, targetName) {
+    return (savedExclusions[giverName] || []).includes(targetName);
+}
+
+// Met à jour une exclusion (indices dans activeParticipants) et la case correspondante
+function setExclusion(i, j, on) {
+    const g = activeParticipants[i].name, t = activeParticipants[j].name;
+    const list = new Set(savedExclusions[g] || []);
+    if (on) list.add(t); else list.delete(t);
+    if (list.size) savedExclusions[g] = [...list]; else delete savedExclusions[g];
+    const cb = document.getElementById(`excl-${i}-${j}`);
+    if (cb) cb.checked = on;
+}
+
+function collectState() {
+    const state = { app: 'secretSanta', version: 2, fields: {}, participants: [], exclusions: savedExclusions, mutual: mutualExclusions };
     FIELD_IDS.forEach(id => state.fields[id] = document.getElementById(id).value);
     for (let i = 0; i < 15; i++) {
         state.participants.push({
@@ -112,26 +192,83 @@ function saveState() {
             phone: document.getElementById(`phone-${i}`).value
         });
     }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {}
+    return state;
+}
+
+function saveState() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(collectState())); } catch (_) {}
+}
+
+function applyState(state) {
+    FIELD_IDS.forEach(id => {
+        if (state.fields && state.fields[id] !== undefined) document.getElementById(id).value = state.fields[id];
+    });
+    for (let i = 0; i < 15; i++) {
+        const p = (state.participants || [])[i] || {};
+        document.getElementById(`name-${i}`).value = p.name || '';
+        document.getElementById(`phone-${i}`).value = p.phone || '';
+    }
+    // compatibilité avec l'ancien format (une seule exclusion par personne, sous forme de texte)
+    savedExclusions = {};
+    Object.entries(state.exclusions || {}).forEach(([g, t]) => {
+        const list = (Array.isArray(t) ? t : [t]).filter(Boolean);
+        if (list.length) savedExclusions[g] = list;
+    });
+    mutualExclusions = state.mutual !== undefined ? !!state.mutual : true;
 }
 
 function loadState() {
     let state = null;
     try { state = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (_) {}
-    if (!state) return;
-    FIELD_IDS.forEach(id => {
-        if (state.fields && state.fields[id] !== undefined) document.getElementById(id).value = state.fields[id];
-    });
-    (state.participants || []).slice(0, 15).forEach((p, i) => {
-        document.getElementById(`name-${i}`).value = p.name || '';
-        document.getElementById(`phone-${i}`).value = p.phone || '';
-    });
-    savedExclusions = state.exclusions || {};
+    if (state) applyState(state);
 }
 
 loadState();
+
+// Export / import de la configuration
+document.getElementById('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(collectState(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'secretsanta-config.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    alert("Configuration exportée.\nCe fichier contient vos clés API OVH : ne le transmettez qu'à la personne de confiance, puis supprimez-le.");
+});
+
+document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+        const state = JSON.parse(await file.text());
+        if (state.app !== 'secretSanta' || !Array.isArray(state.participants)) throw new Error('format');
+        applyState(state);
+        updateSmsCounter();
+        saveState();
+        timeDelta = null;
+        activeParticipants = [];
+        document.getElementById('exclusionsSection').style.display = 'none';
+        document.getElementById('logs').style.display = 'none';
+        const n = state.participants.filter(p => p.name && p.phone).length;
+        alert(`Configuration importée (${n} participants).\nCliquez sur « Valider et définir les exclusions » pour retrouver les exclusions puis lancer le tirage.`);
+    } catch (_) {
+        alert("Ce fichier n'est pas une configuration Secret Santa valide.");
+    }
+});
+
+// Choix du mode de tirage
+document.querySelectorAll('input[name="drawMode"]').forEach(r => r.addEventListener('change', () => {
+    const codeMode = document.querySelector('input[name="drawMode"]:checked').value === 'code';
+    document.getElementById('codeBlock').style.display = codeMode ? 'block' : 'none';
+    document.getElementById('randomHint').style.display = codeMode ? 'none' : 'block';
+}));
 document.querySelector('.container').addEventListener('input', e => {
-    if (e.target.matches('input, select') && !e.target.id.startsWith('excl-')) saveState();
+    if (e.target.matches('input, select, textarea') && !e.target.id.startsWith('excl-')) saveState();
+    if (e.target.id === 'smsTemplate' || e.target.id.startsWith('name-')) updateSmsCounter();
 });
 
 document.getElementById('clearStoreBtn').addEventListener('click', () => {
@@ -182,29 +319,54 @@ document.getElementById('nextStepBtn').addEventListener('click', () => {
     const exclContainer = document.getElementById('exclusionsContainer');
     exclContainer.innerHTML = '';
 
+    // Option « exclusions mutuelles »
+    const mutualLabel = document.createElement('label');
+    mutualLabel.className = 'mutual-opt';
+    const mutualBox = document.createElement('input');
+    mutualBox.type = 'checkbox';
+    mutualBox.id = 'excl-mutual';
+    mutualBox.checked = mutualExclusions;
+    mutualLabel.append(mutualBox, ' Exclusions mutuelles (si A ne doit pas offrir à B, B ne doit pas offrir à A)');
+    exclContainer.appendChild(mutualLabel);
+
     activeParticipants.forEach((p, i) => {
         const row = document.createElement('div');
-        row.className = 'exclusion-row';
-        const label = document.createElement('span');
+        row.className = 'excl-block';
+        const label = document.createElement('div');
         const strong = document.createElement('strong');
         strong.textContent = p.name;
         label.append(strong, ' ne doit pas offrir à :');
-        const sel = document.createElement('select');
-        sel.id = `excl-${i}`;
-        sel.add(new Option('Aucune interdiction', ''));
+        const chips = document.createElement('div');
+        chips.className = 'chips';
         activeParticipants.forEach((other, j) => {
-            if (j !== i) {
-                sel.add(new Option(other.name, String(j)));
-                if (savedExclusions[p.name] === other.name) sel.value = String(j);
-            }
+            if (j === i) return;
+            const chip = document.createElement('label');
+            chip.className = 'chip';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.id = `excl-${i}-${j}`;
+            cb.checked = isExcluded(p.name, other.name);
+            cb.addEventListener('change', () => {
+                setExclusion(i, j, cb.checked);
+                if (mutualBox.checked) setExclusion(j, i, cb.checked);
+                saveState();
+            });
+            chip.append(cb, ' ' + other.name);
+            chips.appendChild(chip);
         });
-        sel.addEventListener('change', () => {
-            if (sel.value === '') delete savedExclusions[p.name];
-            else savedExclusions[p.name] = activeParticipants[Number(sel.value)].name;
-            saveState();
-        });
-        row.append(label, sel);
+        row.append(label, chips);
         exclContainer.appendChild(row);
+    });
+
+    mutualBox.addEventListener('change', () => {
+        mutualExclusions = mutualBox.checked;
+        if (mutualExclusions) {
+            // symétrise les exclusions déjà cochées
+            activeParticipants.forEach((a, i) => activeParticipants.forEach((b, j) => {
+                if (i !== j && isExcluded(a.name, b.name)) setExclusion(j, i, true);
+            }));
+        }
+        saveState();
     });
 
     document.getElementById('exclusionsSection').style.display = 'block';
@@ -214,23 +376,52 @@ document.getElementById('nextStepBtn').addEventListener('click', () => {
 // ------------------------------------------------------------------
 // Tirage au sort (indices, avec exclusions, plusieurs essais)
 // ------------------------------------------------------------------
-function makeDraw() {
+// Générateur pseudo-aléatoire déterministe (mulberry32) initialisé par le code secret
+function seededRandom(code) {
+    let a = 0x811C9DC5; // hachage FNV-1a du code -> graine 32 bits
+    for (const ch of String(code)) { a ^= ch.charCodeAt(0); a = Math.imul(a, 0x01000193) >>> 0; }
+    a ^= 0x5EC2E7A5;
+    return function () {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// Générateur vraiment aléatoire (cryptographique) pour le mode 100 % aléatoire
+function cryptoRandom() {
+    const buf = new Uint32Array(1);
+    return function () { crypto.getRandomValues(buf); return buf[0] / 4294967296; };
+}
+
+function makeDraw(rand) {
     const n = activeParticipants.length;
+    // forbidden[i] = ensemble des indices à qui i ne doit pas offrir
     const forbidden = activeParticipants.map((_, i) => {
-        const v = document.getElementById(`excl-${i}`).value;
-        return v === '' ? -1 : Number(v);
+        const s = new Set();
+        activeParticipants.forEach((_, j) => {
+            const cb = document.getElementById(`excl-${i}-${j}`);
+            if (cb && cb.checked) s.add(j);
+        });
+        return s;
     });
 
     for (let attempt = 0; attempt < 5000; attempt++) {
         let remaining = [...Array(n).keys()];
         const result = new Array(n);
         let ok = true;
-        // ordre des donneurs aléatoire pour éviter les biais
-        const givers = [...Array(n).keys()].sort(() => Math.random() - 0.5);
+        // ordre des donneurs mélangé (Fisher-Yates) pour éviter les biais
+        const givers = [...Array(n).keys()];
+        for (let k = n - 1; k > 0; k--) {
+            const r = Math.floor(rand() * (k + 1));
+            [givers[k], givers[r]] = [givers[r], givers[k]];
+        }
         for (const g of givers) {
-            const choices = remaining.filter(t => t !== g && t !== forbidden[g]);
+            const choices = remaining.filter(t => t !== g && !forbidden[g].has(t));
             if (!choices.length) { ok = false; break; }
-            const chosen = choices[Math.floor(Math.random() * choices.length)];
+            const chosen = choices[Math.floor(rand() * choices.length)];
             result[g] = chosen;
             remaining = remaining.filter(t => t !== chosen);
         }
@@ -357,6 +548,133 @@ function log(text, cls) {
     logDiv.scrollTop = logDiv.scrollHeight;
 }
 
+// ------------------------------------------------------------------
+// Confirmations : lecture des réponses reçues (GET /sms/{compte}/incoming)
+// ------------------------------------------------------------------
+const SENT_KEY = 'secretSanta.lastSent';
+
+function toLocalInput(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function rememberSendTime() {
+    const now = new Date(Date.now() - 60000); // 1 min de marge
+    try { localStorage.setItem(SENT_KEY, now.toISOString()); } catch (_) {}
+    document.getElementById('confirmSince').value = toLocalInput(now);
+}
+
+(function initConfirmSince() {
+    let d = null;
+    try { const v = localStorage.getItem(SENT_KEY); if (v) d = new Date(v); } catch (_) {}
+    if (!d || isNaN(d)) d = new Date(Date.now() - 7 * 86400000); // par défaut : 7 derniers jours
+    document.getElementById('confirmSince').value = toLocalInput(d);
+})();
+
+// Compare deux numéros en ignorant le format (+33 / 0033 / 06...)
+function phoneKey(p) {
+    const digits = String(p || '').replace(/\D/g, '');
+    return digits.slice(-9);
+}
+
+function classifyReply(msg) {
+    const m = String(msg || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (/^(oui|ok|yes|o|d'accord|dac|recu|bien recu)\b/.test(m)) return 'yes';
+    if (/^(non|no|n)\b/.test(m)) return 'no';
+    return 'other';
+}
+
+// Participants saisis (sans exiger d'avoir cliqué sur « Valider »)
+function readParticipants() {
+    const list = [];
+    for (let i = 0; i < 15; i++) {
+        const name = document.getElementById(`name-${i}`).value.trim();
+        const phone = normalizePhone(document.getElementById(`phone-${i}`).value.trim());
+        if (name && phone) list.push({ name, phone });
+    }
+    return list;
+}
+
+async function inBatches(items, size, fn) {
+    const out = [];
+    for (let i = 0; i < items.length; i += size) {
+        out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
+    }
+    return out;
+}
+
+document.getElementById('checkConfirmBtn').addEventListener('click', async () => {
+    const creds = getCreds();
+    if (!checkCreds(creds)) return;
+    const participants = readParticipants();
+    if (!participants.length) { alert('Aucun participant avec un numéro valide.'); return; }
+
+    const sinceVal = document.getElementById('confirmSince').value;
+    const since = sinceVal ? new Date(sinceVal) : new Date(0);
+    const out = document.getElementById('confirmResult');
+    const btn = document.getElementById('checkConfirmBtn');
+    out.textContent = 'Lecture des réponses chez OVH...';
+    btn.disabled = true;
+    timeDelta = null;
+
+    try {
+        const base = `/sms/${encodeURIComponent(creds.account)}/incoming`;
+        let ids;
+        try {
+            ids = await ovhCall(creds, 'GET', `${base}?creationDatetime.from=${encodeURIComponent(since.toISOString())}`);
+        } catch (_) {
+            ids = await ovhCall(creds, 'GET', base); // repli : tout lire et filtrer ici
+        }
+        const replies = (await inBatches(ids || [], 5, id =>
+            ovhCall(creds, 'GET', `${base}/${id}`).catch(() => null)
+        )).filter(r => r && new Date(r.creationDatetime) >= since);
+
+        // dernière réponse de chaque participant
+        const byPhone = {};
+        replies.forEach(r => {
+            const k = phoneKey(r.sender);
+            if (!byPhone[k] || new Date(r.creationDatetime) > new Date(byPhone[k].creationDatetime)) byPhone[k] = r;
+        });
+
+        const table = document.createElement('table');
+        table.style.cssText = 'width:100%; border-collapse:collapse; font-size:14px;';
+        let yes = 0;
+        participants.forEach(p => {
+            const r = byPhone[phoneKey(p.phone)];
+            const tr = table.insertRow();
+            tr.style.borderBottom = '1px solid #eee';
+            tr.insertCell().textContent = p.name;
+            const st = tr.insertCell();
+            const when = tr.insertCell();
+            when.style.cssText = 'color:#888; font-size:12px; text-align:right;';
+            if (!r) { st.textContent = '⏳ pas encore de réponse'; st.style.color = '#999'; return; }
+            when.textContent = new Date(r.creationDatetime).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+            const c = classifyReply(r.message);
+            if (c === 'yes') { st.textContent = '✔ OUI'; st.style.color = '#2e7d32'; yes++; }
+            else if (c === 'no') { st.textContent = '✘ NON — à recontacter'; st.style.color = '#d32f2f'; }
+            else { st.textContent = '❓ autre réponse (texte masqué, voir espace client OVH)'; st.style.color = '#ef6c00'; }
+        });
+        [...table.rows].forEach(tr => [...tr.cells].forEach(td => td.style.padding = '6px 4px'));
+
+        out.innerHTML = '';
+        const head = document.createElement('p');
+        head.style.cssText = 'margin:0 0 8px; font-weight:bold;';
+        head.textContent = `${yes} / ${participants.length} confirmation(s) — ${replies.length} réponse(s) reçue(s) depuis le ${since.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`;
+        out.append(head, table);
+        if (creds.sender) {
+            const w = document.createElement('p');
+            w.className = 'hint';
+            w.style.color = '#d32f2f';
+            w.textContent = `⚠ Un expéditeur personnalisé (« ${creds.sender} ») est renseigné : les destinataires ne peuvent pas répondre à ces SMS.`;
+            out.appendChild(w);
+        }
+    } catch (e) {
+        out.textContent = '✘ ' + explainError(e);
+    } finally {
+        btn.disabled = false;
+    }
+});
+
 function checkCreds(creds) {
     if (!creds.ak || !creds.as || !creds.ck || !creds.account) {
         alert("Veuillez renseigner vos identifiants d'API OVH (compte SMS, AK, AS, CK).");
@@ -402,7 +720,7 @@ async function sendTo(indices, creds) {
     for (const i of indices) {
         const p = activeParticipants[i];
         const targetName = activeParticipants[lastDraw[i]].name;
-        const smsText = `Secret Santa : Bonjour ${p.name}, le tirage a ete effectue ! Pour Noel, tu dois offrir un cadeau a : ${targetName}. Budget maximal : 15 euros.`;
+        const smsText = buildSms(p.name, targetName);
         try {
             const r = await sendOvhSms(creds, p.phone, smsText);
             if (r.invalidReceivers && r.invalidReceivers.length) throw new Error(`numéro refusé par OVH (${p.phone})`);
@@ -416,15 +734,152 @@ async function sendTo(indices, creds) {
     return { stillFailed, credits };
 }
 
+const DEFAULT_SMS = 'Secret Santa : Bonjour {prenom}, le tirage a été effectué ! Tu offres un cadeau à : {destinataire}. Budget max : 15 euros. Réponds OUI pour confirmer.';
+
+function getTemplate() {
+    return document.getElementById('smsTemplate').value.trim() || DEFAULT_SMS;
+}
+
+function buildSms(name, targetName, template = getTemplate()) {
+    return template.replace(/\{prenom\}/gi, name).replace(/\{destinataire\}/gi, targetName);
+}
+
+// Calcul du nombre de SMS facturés (alphabet GSM 7 bits ou Unicode)
+const GSM_BASIC = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+const GSM_EXT = "^{}\\[~]|€";
+function smsInfo(text) {
+    let units = 0, unicode = false;
+    for (const ch of text) {
+        if (GSM_BASIC.includes(ch)) units += 1;
+        else if (GSM_EXT.includes(ch)) units += 2;
+        else { unicode = true; break; }
+    }
+    if (unicode) {
+        const len = [...text].length;
+        return { len, unicode, parts: len <= 70 ? 1 : Math.ceil(len / 67) };
+    }
+    return { len: units, unicode, parts: units <= 160 ? 1 : Math.ceil(units / 153) };
+}
+
+function describeSms(info) {
+    const limit = info.unicode ? 70 : 160;
+    let t = `${info.len} car. / ${limit} — ${info.parts} SMS facturé${info.parts > 1 ? 's' : ''} par personne`;
+    if (info.unicode) t += ' (caractère spécial ou émoji détecté : limite réduite à 70)';
+    return t;
+}
+
+function updateSmsCounter() {
+    const tpl = getTemplate();
+    const counter = document.getElementById('smsCounter');
+    if (!/\{destinataire\}/i.test(tpl)) {
+        counter.innerHTML = '<span style="color:#d32f2f;">⚠ Le texte doit contenir {destinataire}.</span>';
+        return;
+    }
+    // estimation avec les deux prénoms les plus longs de la liste
+    const names = [];
+    for (let i = 0; i < 15; i++) { const n = document.getElementById(`name-${i}`).value.trim(); if (n) names.push(n); }
+    names.sort((a, b) => b.length - a.length);
+    const info = smsInfo(buildSms(names[0] || 'Prénom', names[1] || names[0] || 'Prénom', tpl));
+    counter.style.color = info.parts > 1 ? '#d32f2f' : '#666';
+    counter.textContent = 'Pire cas (prénoms les plus longs) : ' + describeSms(info);
+}
+
+document.getElementById('smsResetBtn').addEventListener('click', () => {
+    document.getElementById('smsTemplate').value = DEFAULT_SMS;
+    saveState();
+    updateSmsCounter();
+});
+updateSmsCounter();
+
+function checkTemplate() {
+    if (!/\{destinataire\}/i.test(getTemplate())) {
+        alert("Le texte du SMS doit contenir {destinataire}, sinon personne ne saura à qui offrir !");
+        return false;
+    }
+    return true;
+}
+
+function isCodeMode() {
+    return document.querySelector('input[name="drawMode"]:checked').value === 'code';
+}
+
+// Vérifie le mode / le code et calcule un tirage (null si impossible ou annulé)
+function prepareDraw() {
+    if (!checkTemplate()) return null;
+    let rand;
+    if (isCodeMode()) {
+        const code = document.getElementById('drawCode').value.trim();
+        if (!/^\d{4,12}$/.test(code)) {
+            alert("Veuillez saisir un code de 4 à 12 chiffres pour lancer le tirage.");
+            document.getElementById('drawCode').focus();
+            return null;
+        }
+        rand = seededRandom(code);
+    } else {
+        rand = cryptoRandom();
+    }
+    const draw = makeDraw(rand);
+    if (!draw) alert("Impossible de générer le tirage avec ces contraintes. Modifiez les exclusions.");
+    return draw;
+}
+
+// Test à blanc : aucun appel à OVH, résultat affiché dans une popup
+document.getElementById('dryRunBtn').addEventListener('click', () => {
+    if (!activeParticipants.length) return;
+    if (isCodeMode() && !confirm("Attention : en mode « code secret », ce test affiche EXACTEMENT le tirage qui sera envoyé avec ce code.\nUtilisez un autre code pour le vrai tirage si vous participez.\n\nAfficher quand même ?")) return;
+    const draw = prepareDraw();
+    if (!draw) return;
+
+    const body = document.getElementById('testDialogBody');
+    body.innerHTML = '';
+    const intro = document.createElement('p');
+    intro.style.marginTop = '0';
+    intro.textContent = isCodeMode()
+        ? 'Tirage obtenu avec ce code (identique au vrai tirage si vous gardez le même code) :'
+        : 'Exemple de tirage aléatoire. Le vrai tirage sera différent, car il est refait au moment de l\'envoi.';
+    body.appendChild(intro);
+
+    const table = document.createElement('table');
+    activeParticipants.forEach((p, i) => {
+        const tr = table.insertRow();
+        tr.insertCell().textContent = p.name;
+        const a = tr.insertCell(); a.className = 'arrow'; a.textContent = '🎁 →';
+        tr.insertCell().textContent = activeParticipants[draw[i]].name;
+    });
+    body.appendChild(table);
+
+    const det = document.createElement('details');
+    const sum = document.createElement('summary');
+    sum.textContent = 'Aperçu des SMS';
+    det.appendChild(sum);
+    activeParticipants.forEach((p, i) => {
+        const txt = buildSms(p.name, activeParticipants[draw[i]].name);
+        const div = document.createElement('div');
+        div.className = 'sms';
+        div.textContent = `${p.phone} : ${txt} `;
+        const len = document.createElement('span');
+        len.className = 'len';
+        len.textContent = `(${describeSms(smsInfo(txt))})`;
+        div.appendChild(len);
+        det.appendChild(div);
+    });
+    body.appendChild(det);
+
+    document.getElementById('testDialog').showModal();
+});
+
+document.getElementById('testDialogClose').addEventListener('click', () => document.getElementById('testDialog').close());
+// à la fermeture (bouton ou touche Échap), on efface le résultat affiché
+document.getElementById('testDialog').addEventListener('close', () => {
+    document.getElementById('testDialogBody').innerHTML = '';
+});
+
 document.getElementById('sendSmsBtn').addEventListener('click', async () => {
     const creds = getCreds();
     if (!checkCreds(creds)) return;
 
-    const draw = makeDraw();
-    if (!draw) {
-        alert("Impossible de générer le tirage avec ces contraintes. Modifiez les exclusions.");
-        return;
-    }
+    const draw = prepareDraw();
+    if (!draw) return;
     if (!confirm(`Envoyer ${activeParticipants.length} SMS ? Le tirage ne sera pas affiché.`)) return;
 
     lastDraw = draw;
@@ -433,6 +888,7 @@ document.getElementById('sendSmsBtn').addEventListener('click', async () => {
     logDiv.innerHTML = '';
     timeDelta = null;
     log('Lancement du processus secret...');
+    rememberSendTime();
 
     const { stillFailed, credits } = await sendTo(activeParticipants.map((_, i) => i), creds);
     failed = stillFailed;
@@ -459,6 +915,7 @@ function finish(credits) {
         log(`🎉 Opération terminée ! Tous les SMS ont été envoyés (${credits} crédit(s) consommé(s)).`);
         retryBtn.style.display = 'none';
         lastDraw = null; // on oublie le tirage
+        document.getElementById('drawCode').value = ''; // et le code
     }
 }
 </script>
