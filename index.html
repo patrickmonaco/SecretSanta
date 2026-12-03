@@ -71,6 +71,11 @@
     </div>
 
     <div id="logs"></div>
+
+    <p class="hint" style="margin-top:20px; text-align:center;">
+        💾 Les informations saisies sont enregistrées dans ce navigateur (le résultat du tirage, lui, n'est jamais enregistré).
+    </p>
+    <button class="orange-btn" id="clearStoreBtn" style="background-color:#757575;">Effacer les données mémorisées</button>
 </div>
 
 <script>
@@ -90,6 +95,50 @@ for (let i = 0; i < 15; i++) {
     row.append(n, p);
     listContainer.appendChild(row);
 }
+
+// ------------------------------------------------------------------
+// Mémorisation dans le navigateur (localStorage)
+// ------------------------------------------------------------------
+const STORE_KEY = 'secretSanta.v1';
+const FIELD_IDS = ['ovhHost', 'ovhAccount', 'ovhAK', 'ovhAS', 'ovhCK', 'smsSender'];
+let savedExclusions = {}; // { "Prénom donneur": "Prénom interdit" }
+
+function saveState() {
+    const state = { fields: {}, participants: [], exclusions: savedExclusions };
+    FIELD_IDS.forEach(id => state.fields[id] = document.getElementById(id).value);
+    for (let i = 0; i < 15; i++) {
+        state.participants.push({
+            name: document.getElementById(`name-${i}`).value,
+            phone: document.getElementById(`phone-${i}`).value
+        });
+    }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {}
+}
+
+function loadState() {
+    let state = null;
+    try { state = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (_) {}
+    if (!state) return;
+    FIELD_IDS.forEach(id => {
+        if (state.fields && state.fields[id] !== undefined) document.getElementById(id).value = state.fields[id];
+    });
+    (state.participants || []).slice(0, 15).forEach((p, i) => {
+        document.getElementById(`name-${i}`).value = p.name || '';
+        document.getElementById(`phone-${i}`).value = p.phone || '';
+    });
+    savedExclusions = state.exclusions || {};
+}
+
+loadState();
+document.querySelector('.container').addEventListener('input', e => {
+    if (e.target.matches('input, select') && !e.target.id.startsWith('excl-')) saveState();
+});
+
+document.getElementById('clearStoreBtn').addEventListener('click', () => {
+    if (!confirm('Effacer les identifiants, participants et exclusions mémorisés dans ce navigateur ?')) return;
+    try { localStorage.removeItem(STORE_KEY); } catch (_) {}
+    location.reload();
+});
 
 // Proxy coché seulement si la page est réellement servie par serve.js
 document.getElementById('useProxy').checked = false;
@@ -143,7 +192,17 @@ document.getElementById('nextStepBtn').addEventListener('click', () => {
         const sel = document.createElement('select');
         sel.id = `excl-${i}`;
         sel.add(new Option('Aucune interdiction', ''));
-        activeParticipants.forEach((other, j) => { if (j !== i) sel.add(new Option(other.name, String(j))); });
+        activeParticipants.forEach((other, j) => {
+            if (j !== i) {
+                sel.add(new Option(other.name, String(j)));
+                if (savedExclusions[p.name] === other.name) sel.value = String(j);
+            }
+        });
+        sel.addEventListener('change', () => {
+            if (sel.value === '') delete savedExclusions[p.name];
+            else savedExclusions[p.name] = activeParticipants[Number(sel.value)].name;
+            saveState();
+        });
         row.append(label, sel);
         exclContainer.appendChild(row);
     });
